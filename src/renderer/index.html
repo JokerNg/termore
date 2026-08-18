@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
+    />
+    <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
+    <style>
+      :root,
+      body,
+      #layout {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        overflow: hidden;
+        background: #111318;
+      }
+
+      #layout {
+        display: flex;
+      }
+
+      #sidebar {
+        flex: 0 0 220px;
+        box-sizing: border-box;
+        padding: 12px;
+        overflow: auto;
+        color: #c9d1d9;
+        background: #191b22;
+        border-right: 1px solid #2d313a;
+        font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+
+      #sidebar h1 {
+        margin: 0 0 12px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      #sidebar button {
+        display: block;
+        width: 100%;
+        margin: 4px 0;
+        padding: 7px 8px;
+        color: inherit;
+        text-align: left;
+        background: transparent;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+
+      #sidebar button:hover,
+      #sidebar button.active {
+        background: #2b313c;
+      }
+
+      #message {
+        margin-top: 12px;
+        color: #8b949e;
+        line-height: 1.4;
+      }
+
+      #terminal {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 100%;
+        padding: 12px;
+        box-sizing: border-box;
+      }
+
+      #agent-panel {
+        flex: 0 0 300px;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        color: #c9d1d9;
+        background: #191b22;
+        border-left: 1px solid #2d313a;
+        font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+
+      #agent-resizer {
+        position: relative;
+        z-index: 10;
+        flex: 0 0 10px;
+        cursor: col-resize;
+        touch-action: none;
+        user-select: none;
+        outline: 0;
+      }
+
+      #agent-resizer::before {
+        position: absolute;
+        inset: 0 4px;
+        content: '';
+        background: #111318;
+      }
+
+      #agent-resizer:hover::before,
+      #agent-resizer:focus-visible::before,
+      #agent-resizer.dragging::before {
+        background: #58a6ff;
+      }
+
+      .agent-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        padding: 14px 14px 12px;
+        border-bottom: 1px solid #2d313a;
+      }
+
+      .agent-heading {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .agent-eyebrow {
+        color: #8b949e;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .agent-heading h2 {
+        margin: 0;
+        color: #f0f6fc;
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .agent-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: #8b949e;
+        font-size: 11px;
+      }
+
+      .agent-status::before {
+        width: 6px;
+        height: 6px;
+        content: '';
+        background: #58a6ff;
+        border-radius: 50%;
+      }
+
+      .agent-status[data-state='running']::before,
+      .agent-status[data-state='stopping']::before {
+        background: #d29922;
+      }
+
+      .agent-status[data-state='error']::before {
+        background: #f85149;
+      }
+
+      .agent-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        gap: 10px;
+        padding: 14px;
+        overflow: auto;
+      }
+
+      .agent-empty {
+        margin: auto;
+        max-width: 210px;
+        color: #8b949e;
+        text-align: center;
+        line-height: 1.5;
+      }
+
+      .agent-feed {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .agent-message,
+      .agent-activity {
+        padding: 8px 10px;
+        border: 1px solid #2d313a;
+        border-radius: 7px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        line-height: 1.45;
+      }
+
+      .agent-message {
+        color: #c9d1d9;
+        background: #20242d;
+      }
+
+      .agent-message.user {
+        color: #f0f6fc;
+        background: #1c3048;
+        border-color: #30445f;
+      }
+
+      .agent-message.error {
+        color: #ffb4ae;
+        background: #351d22;
+        border-color: #6e3038;
+      }
+
+      .agent-activity {
+        color: #8b949e;
+        background: #151820;
+        font-size: 11px;
+      }
+
+      .agent-activity.failed {
+        color: #ffb4ae;
+        border-color: #6e3038;
+      }
+
+      .agent-form {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px 14px;
+        border-top: 1px solid #2d313a;
+      }
+
+      .agent-input {
+        width: 100%;
+        min-height: 64px;
+        box-sizing: border-box;
+        resize: vertical;
+        padding: 8px 9px;
+        color: #f0f6fc;
+        background: #111318;
+        border: 1px solid #303640;
+        border-radius: 6px;
+        font: inherit;
+        line-height: 1.4;
+      }
+
+      .agent-input:focus {
+        border-color: #58a6ff;
+        outline: 0;
+      }
+
+      .agent-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .agent-hint {
+        min-width: 0;
+        color: #6e7681;
+        font-size: 11px;
+      }
+
+      .agent-button {
+        padding: 6px 10px;
+        color: #f0f6fc;
+        background: #238636;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .agent-button.secondary {
+        background: #303640;
+      }
+
+      .agent-button:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+
+      .agent-button[hidden],
+      .agent-empty[hidden] {
+        display: none;
+      }
+
+      .agent-mark {
+        display: grid;
+        width: 32px;
+        height: 32px;
+        margin: 0 auto 12px;
+        place-items: center;
+        color: #58a6ff;
+        background: #202938;
+        border: 1px solid #30445f;
+        border-radius: 9px;
+        font-size: 18px;
+      }
+
+      .agent-empty p {
+        margin: 0 0 6px;
+        color: #c9d1d9;
+        font-weight: 600;
+      }
+
+      .agent-empty span {
+        display: block;
+        font-size: 12px;
+      }
+
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "@xterm/xterm": "../../node_modules/@xterm/xterm/lib/xterm.mjs",
+          "@xterm/addon-fit": "../../node_modules/@xterm/addon-fit/lib/addon-fit.mjs"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="layout">
+      <aside id="sidebar">
+        <h1>SSH Hosts</h1>
+        <button id="local" type="button" class="active">Local</button>
+        <div id="ssh-hosts"></div>
+        <div id="message"></div>
+      </aside>
+      <main id="terminal"></main>
+      <div
+        id="agent-resizer"
+        role="separator"
+        aria-label="Resize Agent panel"
+        aria-orientation="vertical"
+        aria-valuemin="240"
+        aria-valuemax="520"
+        aria-valuenow="300"
+        tabindex="0"
+      ></div>
+      <aside id="agent-panel">
+        <header class="agent-header">
+          <div class="agent-heading">
+            <div class="agent-eyebrow">Assistant</div>
+            <h2>Agent</h2>
+          </div>
+          <span id="agent-status" class="agent-status" data-state="idle">Idle</span>
+        </header>
+        <div class="agent-content">
+          <div id="agent-feed" class="agent-feed" aria-live="polite"></div>
+          <div id="agent-empty" class="agent-empty">
+            <div class="agent-mark">✦</div>
+            <p>Agent is ready</p>
+            <span>Ask DSH to inspect or operate the active terminal.</span>
+          </div>
+        </div>
+        <form id="agent-form" class="agent-form">
+          <textarea
+            id="agent-input"
+            class="agent-input"
+            rows="3"
+            maxlength="8192"
+            placeholder="Ask the Agent about the active terminal..."
+          ></textarea>
+          <div class="agent-actions">
+            <span class="agent-hint">DSH handles the model and terminal approvals.</span>
+            <button id="agent-submit" class="agent-button" type="submit">Run</button>
+            <button id="agent-stop" class="agent-button secondary" type="button" hidden>Stop</button>
+            <button id="agent-clear" class="agent-button secondary" type="button">Clear</button>
+          </div>
+        </form>
+      </aside>
+    </div>
+    <script type="module" src="../../dist/renderer/renderer.js"></script>
+  </body>
+</html>
