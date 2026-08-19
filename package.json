@@ -1,44 +1,44 @@
 {
-  "name": "termore",
-  "version": "1.0.0",
-  "description": "",
-  "main": "dist/main.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "tsc && pnpm --dir packages/dsh-termore build",
-    "typecheck": "tsc --noEmit && pnpm --dir packages/dsh-termore typecheck",
-    "rebuild": "electron-rebuild -f -w node-pty",
-    "start": "pnpm run build && electron ."
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "^11.13.1",
-      "onFail": "download"
-    }
-  },
+  "name": "dsh-termore",
+  "version": "0.1.0",
+  "description": "Connect DeepSeek Harness to terminal sessions owned by Termore.",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JokerNg/termore.git"
+  },
+  "homepage": "https://github.com/JokerNg/termore",
   "exports": {
-    ".": "./dist/main.js",
+    ".": "./dist/dsh-plugin.js",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "src/renderer/index.html"
+    "cordis.patch.yml"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:all": "pnpm build && pnpm --dir apps/termore build",
+    "typecheck:all": "pnpm typecheck && pnpm --dir apps/termore typecheck",
+    "start": "pnpm --dir apps/termore start"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "terminal"
+  ],
+  "license": "ISC",
+  "publishConfig": {
+    "access": "public"
+  },
   "devDependencies": {
-    "@electron/rebuild": "^4.2.0",
     "@types/node": "^26.2.0",
-    "electron": "^43.4.0",
     "typescript": "^7.0.2"
   },
-  "dependencies": {
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "^6.0.0",
-    "node-pty": "^1.1.0"
-  },
-  "private": true
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
 }

@@ -2,9 +2,7 @@
 .skills/
 node_modules/
 .pnpm-store/
-dist/
-!packages/dsh-termore/dist/
-!packages/dsh-termore/dist/**
+apps/*/dist/
 .DS_Store
 .env
 .env.*

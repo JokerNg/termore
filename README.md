@@ -14,16 +14,16 @@ Install the published package into whichever DSH profile needs the tools:
 dsh plugin --profile <profile> add dsh-termore
 ```
 
-Install from this monorepo on GitHub:
+Install from the GitHub development branch:
 
 ```sh
-dsh plugin --profile <profile> add 'github:JokerNg/termore#path:packages/dsh-termore'
+dsh plugin --profile <profile> add 'github:JokerNg/termore#dev'
 ```
 
 For local development from the repository root:
 
 ```sh
-dsh plugin --profile <profile> add ./packages/dsh-termore
+dsh plugin --profile <profile> add .
 ```
 
 The plugin exposes terminal list, active-session, read, send, and interrupt

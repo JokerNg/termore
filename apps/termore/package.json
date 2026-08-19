@@ -1,0 +1,29 @@
+{
+  "name": "termore-desktop",
+  "version": "1.0.0",
+  "description": "Termore Electron terminal application.",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "rebuild": "electron-rebuild -f -w node-pty",
+    "start": "pnpm run build && electron ."
+  },
+  "files": [
+    "dist",
+    "src/renderer/index.html"
+  ],
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.0",
+    "@types/node": "^26.2.0",
+    "electron": "^43.4.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0"
+  }
+}

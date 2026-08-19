@@ -206,6 +206,15 @@ settings:
 importers:
 
   .:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.2.0
+        version: 26.2.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/termore:
     dependencies:
       '@xterm/addon-fit':
         specifier: ^0.11.0
@@ -229,8 +238,6 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
-
-  packages/dsh-termore: {}
 
 packages:
 
