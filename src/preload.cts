@@ -18,6 +18,12 @@ type AgentActivity = {
   session_id: string | null;
   summary?: string;
 };
+type ApiKeyStatus = {
+  configured: boolean;
+  source: 'environment' | 'secure-storage' | 'none';
+  stored: boolean;
+  storage_available: boolean;
+};
 
 function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, value: T) => callback(value);
@@ -35,6 +41,9 @@ contextBridge.exposeInMainWorld('termore', {
   runAgent: (task: string): Promise<{ run_id: number }> => ipcRenderer.invoke('agent:run', task),
   stopAgent: () => ipcRenderer.send('agent:stop'),
   listSshHosts: (): Promise<string[]> => ipcRenderer.invoke('ssh:list'),
+  apiKeyStatus: (): Promise<ApiKeyStatus> => ipcRenderer.invoke('api-key:status'),
+  setApiKey: (value: string): Promise<ApiKeyStatus> => ipcRenderer.invoke('api-key:set', value),
+  clearApiKey: (): Promise<ApiKeyStatus> => ipcRenderer.invoke('api-key:clear'),
   local: () => ipcRenderer.send('terminal:local'),
   ssh: (host: string) => ipcRenderer.send('terminal:ssh', host),
   write: (data: string) => ipcRenderer.send('terminal:write', data),

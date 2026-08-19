@@ -37,9 +37,17 @@
       }
 
       #sidebar h1 {
-        margin: 0 0 12px;
+        margin: 0;
         font-size: 13px;
         font-weight: 600;
+      }
+
+      .sidebar-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
       }
 
       #sidebar button {
@@ -60,10 +68,145 @@
         background: #2b313c;
       }
 
+      #sidebar .sidebar-action {
+        display: inline-block;
+        width: auto;
+        margin: 0;
+        padding: 5px 7px;
+        color: #8b949e;
+        font-size: 11px;
+      }
+
+      #sidebar .sidebar-action:hover {
+        color: #f0f6fc;
+      }
+
+      #ssh-refresh {
+        margin-bottom: 4px;
+      }
+
+      .sidebar-source {
+        margin: 0 0 7px;
+        color: #6e7681;
+        font-size: 11px;
+      }
+
       #message {
         margin-top: 12px;
         color: #8b949e;
         line-height: 1.4;
+      }
+
+      #settings-dialog {
+        width: min(420px, calc(100vw - 40px));
+        padding: 0;
+        color: #c9d1d9;
+        background: #191b22;
+        border: 1px solid #3b424e;
+        border-radius: 9px;
+        box-shadow: 0 18px 60px rgb(0 0 0 / 45%);
+        font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+
+      #settings-dialog::backdrop {
+        background: rgb(0 0 0 / 55%);
+      }
+
+      .settings-form {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 18px;
+      }
+
+      .settings-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 4px;
+      }
+
+      .settings-header h2 {
+        margin: 0;
+        color: #f0f6fc;
+        font-size: 16px;
+      }
+
+      .settings-close {
+        padding: 4px 7px;
+        color: #8b949e;
+        background: transparent;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .settings-close:hover {
+        color: #f0f6fc;
+        background: #2b313c;
+      }
+
+      .settings-label {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        color: #c9d1d9;
+        font-weight: 600;
+      }
+
+      .settings-input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 9px 10px;
+        color: #f0f6fc;
+        background: #111318;
+        border: 1px solid #303640;
+        border-radius: 6px;
+        font: inherit;
+      }
+
+      .settings-input:focus {
+        border-color: #58a6ff;
+        outline: 0;
+      }
+
+      .settings-note,
+      .api-key-status {
+        margin: 0;
+        color: #8b949e;
+        font-size: 11px;
+        line-height: 1.45;
+      }
+
+      .api-key-status[data-state='configured'] {
+        color: #7ee787;
+      }
+
+      .settings-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+
+      .settings-button {
+        padding: 7px 10px;
+        color: #f0f6fc;
+        background: #238636;
+        border: 0;
+        border-radius: 5px;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .settings-button.secondary {
+        background: #303640;
+      }
+
+      .settings-button:disabled {
+        cursor: default;
+        opacity: 0.6;
       }
 
       #terminal {
@@ -325,8 +468,13 @@
   <body>
     <div id="layout">
       <aside id="sidebar">
-        <h1>SSH Hosts</h1>
+        <div class="sidebar-header">
+          <h1>SSH Hosts</h1>
+          <button id="settings" class="sidebar-action" type="button">Settings</button>
+        </div>
+        <p class="sidebar-source">Hosts from ~/.ssh/config</p>
         <button id="local" type="button" class="active">Local</button>
+        <button id="ssh-refresh" class="sidebar-action" type="button">Refresh</button>
         <div id="ssh-hosts"></div>
         <div id="message"></div>
       </aside>
@@ -374,6 +522,24 @@
         </form>
       </aside>
     </div>
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <form id="api-key-form" class="settings-form">
+        <div class="settings-header">
+          <h2 id="settings-title">Settings</h2>
+          <button id="settings-close" class="settings-close" type="button" aria-label="Close settings">Close</button>
+        </div>
+        <label class="settings-label" for="api-key">
+          DeepSeek API key
+          <input id="api-key" class="settings-input" type="password" autocomplete="off" spellcheck="false" />
+        </label>
+        <p id="api-key-status" class="api-key-status" data-state="missing">Checking API key status...</p>
+        <p class="settings-note">The key is encrypted by the operating system and is only passed to the DSH Agent process when it runs.</p>
+        <div class="settings-actions">
+          <button id="api-key-clear" class="settings-button secondary" type="button" disabled>Clear saved key</button>
+          <button id="api-key-save" class="settings-button" type="submit">Save key</button>
+        </div>
+      </form>
+    </dialog>
     <script type="module" src="../../dist/renderer/renderer.js"></script>
   </body>
 </html>

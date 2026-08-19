@@ -1,0 +1,30 @@
+{
+  "name": "dsh-termore",
+  "version": "0.1.0",
+  "description": "Connect DeepSeek Harness to terminal sessions owned by Termore.",
+  "type": "module",
+  "exports": {
+    ".": "./dist/dsh-plugin.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "terminal"
+  ],
+  "license": "ISC",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

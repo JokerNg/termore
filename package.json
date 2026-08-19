@@ -5,8 +5,8 @@
   "main": "dist/main.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc && pnpm --dir packages/dsh-termore build",
+    "typecheck": "tsc --noEmit && pnpm --dir packages/dsh-termore typecheck",
     "rebuild": "electron-rebuild -f -w node-pty",
     "start": "pnpm run build && electron ."
   },
@@ -23,19 +23,12 @@
   "type": "module",
   "exports": {
     ".": "./dist/main.js",
-    "./dsh-plugin": "./dist/dsh-plugin.js",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "src/renderer/index.html",
-    "cordis.patch.yml"
+    "src/renderer/index.html"
   ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    }
-  },
   "devDependencies": {
     "@electron/rebuild": "^4.2.0",
     "@types/node": "^26.2.0",

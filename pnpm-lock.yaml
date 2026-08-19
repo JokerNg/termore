@@ -230,6 +230,8 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/dsh-termore: {}
+
 packages:
 
   '@electron-internal/extract-zip@1.0.5':

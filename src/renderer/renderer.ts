@@ -17,6 +17,12 @@ type SessionView = {
   active: boolean;
   data: string;
 };
+type ApiKeyStatus = {
+  configured: boolean;
+  source: 'environment' | 'secure-storage' | 'none';
+  stored: boolean;
+  storage_available: boolean;
+};
 
 declare global {
   interface Window {
@@ -30,6 +36,9 @@ declare global {
       runAgent(task: string): Promise<{ run_id: number }>;
       stopAgent(): void;
       listSshHosts(): Promise<string[]>;
+      apiKeyStatus(): Promise<ApiKeyStatus>;
+      setApiKey(value: string): Promise<ApiKeyStatus>;
+      clearApiKey(): Promise<ApiKeyStatus>;
       local(): void;
       ssh(host: string): void;
       write(data: string): void;
@@ -40,8 +49,17 @@ declare global {
 
 const container = document.querySelector<HTMLDivElement>('#terminal');
 const localButton = document.querySelector<HTMLButtonElement>('#local');
+const sshRefreshButton = document.querySelector<HTMLButtonElement>('#ssh-refresh');
 const hostList = document.querySelector<HTMLDivElement>('#ssh-hosts');
 const message = document.querySelector<HTMLDivElement>('#message');
+const settingsButton = document.querySelector<HTMLButtonElement>('#settings');
+const settingsDialog = document.querySelector<HTMLDialogElement>('#settings-dialog');
+const settingsClose = document.querySelector<HTMLButtonElement>('#settings-close');
+const apiKeyForm = document.querySelector<HTMLFormElement>('#api-key-form');
+const apiKeyInput = document.querySelector<HTMLInputElement>('#api-key');
+const apiKeyStatus = document.querySelector<HTMLDivElement>('#api-key-status');
+const apiKeySave = document.querySelector<HTMLButtonElement>('#api-key-save');
+const apiKeyClear = document.querySelector<HTMLButtonElement>('#api-key-clear');
 const agentPanel = document.querySelector<HTMLElement>('#agent-panel');
 const agentResizer = document.querySelector<HTMLDivElement>('#agent-resizer');
 const agentStatus = document.querySelector<HTMLElement>('#agent-status');
@@ -53,7 +71,10 @@ const agentSubmit = document.querySelector<HTMLButtonElement>('#agent-submit');
 const agentStop = document.querySelector<HTMLButtonElement>('#agent-stop');
 const agentClear = document.querySelector<HTMLButtonElement>('#agent-clear');
 if (!container || !agentPanel || !agentResizer) throw new Error('Renderer layout elements not found');
-if (!localButton || !hostList || !message) throw new Error('Sidebar elements not found');
+if (!localButton || !sshRefreshButton || !hostList || !message || !settingsButton) throw new Error('Sidebar elements not found');
+if (!settingsDialog || !settingsClose || !apiKeyForm || !apiKeyInput || !apiKeyStatus || !apiKeySave || !apiKeyClear) {
+  throw new Error('Settings elements not found');
+}
 if (!agentStatus || !agentFeed || !agentEmpty || !agentForm || !agentInput || !agentSubmit || !agentStop || !agentClear) {
   throw new Error('Agent elements not found');
 }
@@ -68,6 +89,15 @@ const agentInputElement = agentInput;
 const agentSubmitElement = agentSubmit;
 const agentStopElement = agentStop;
 const agentClearElement = agentClear;
+const sshRefreshButtonElement = sshRefreshButton;
+const messageElement = message;
+const settingsDialogElement = settingsDialog;
+const settingsCloseElement = settingsClose;
+const apiKeyFormElement = apiKeyForm;
+const apiKeyInputElement = apiKeyInput;
+const apiKeyStatusElement = apiKeyStatus;
+const apiKeySaveElement = apiKeySave;
+const apiKeyClearElement = apiKeyClear;
 
 const MIN_AGENT_WIDTH = 240;
 const MAX_AGENT_WIDTH = 520;
@@ -206,6 +236,67 @@ window.termore.onAgentStatus(updateAgentStatus);
 window.termore.onAgentMessage((message) => appendAgentMessage(message.role, message.text));
 window.termore.onAgentActivity(updateAgentActivity);
 
+function updateApiKeyStatus(status: ApiKeyStatus, notice?: string): void {
+  apiKeyStatusElement.dataset.state = status.configured ? 'configured' : 'missing';
+  apiKeyStatusElement.textContent = notice ?? (
+    status.source === 'environment'
+      ? 'Configured by DEEPSEEK_API_KEY in the launch environment.'
+      : status.source === 'secure-storage'
+        ? 'Configured in encrypted local storage.'
+        : status.storage_available
+          ? 'Not configured.'
+          : 'Not configured. Secure storage is unavailable on this system.'
+  );
+  apiKeyClearElement.disabled = !status.stored;
+  apiKeyInputElement.placeholder = status.stored ? 'Enter a new key to replace the saved key' : 'DeepSeek API key';
+}
+
+async function refreshApiKeyStatus(notice?: string): Promise<void> {
+  try {
+    updateApiKeyStatus(await window.termore.apiKeyStatus(), notice);
+  } catch {
+    updateApiKeyStatus({ configured: false, source: 'none', stored: false, storage_available: false }, 'Could not read API key status.');
+  }
+}
+
+settingsButton.addEventListener('click', () => {
+  settingsDialogElement.showModal();
+  void refreshApiKeyStatus();
+});
+settingsCloseElement.addEventListener('click', () => settingsDialogElement.close());
+apiKeyFormElement.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const value = apiKeyInputElement.value.trim();
+  if (!value) {
+    void refreshApiKeyStatus('Enter an API key first.');
+    return;
+  }
+
+  apiKeySaveElement.disabled = true;
+  apiKeyClearElement.disabled = true;
+  try {
+    apiKeyInputElement.value = '';
+    updateApiKeyStatus(await window.termore.setApiKey(value), 'API key saved securely.');
+  } catch (error) {
+    updateApiKeyStatus(
+      { configured: false, source: 'none', stored: false, storage_available: false },
+      error instanceof Error ? error.message : 'Could not save API key.',
+    );
+  } finally {
+    apiKeySaveElement.disabled = false;
+    await refreshApiKeyStatus();
+  }
+});
+apiKeyClearElement.addEventListener('click', async () => {
+  if (!window.confirm('Remove the saved DeepSeek API key?')) return;
+  apiKeyClearElement.disabled = true;
+  try {
+    updateApiKeyStatus(await window.termore.clearApiKey(), 'Saved API key removed.');
+  } catch (error) {
+    void refreshApiKeyStatus(error instanceof Error ? error.message : 'Could not remove API key.');
+  }
+});
+
 const terminal = new Terminal({
   cursorBlink: true,
   scrollback: 2000,
@@ -245,12 +336,23 @@ function addHostButton(host: string): void {
   hostContainer.append(button);
 }
 
-void window.termore.listSshHosts().then((hosts) => {
-  hosts.forEach(addHostButton);
-  if (hosts.length === 0) message.textContent = 'No Host entries found';
-}).catch(() => {
-  message.textContent = 'Could not read ~/.ssh/config';
-});
+async function loadSshHosts(): Promise<void> {
+  hostContainer.replaceChildren();
+  messageElement.textContent = 'Loading ~/.ssh/config...';
+  sshRefreshButtonElement.disabled = true;
+  try {
+    const hosts = await window.termore.listSshHosts();
+    hosts.forEach(addHostButton);
+    messageElement.textContent = hosts.length === 0 ? 'No Host entries found in ~/.ssh/config' : `${hosts.length} SSH host${hosts.length === 1 ? '' : 's'}`;
+  } catch {
+    messageElement.textContent = 'Could not read ~/.ssh/config';
+  } finally {
+    sshRefreshButtonElement.disabled = false;
+  }
+}
+
+sshRefreshButtonElement.addEventListener('click', () => void loadSshHosts());
+void loadSshHosts();
 
 function resize(): void {
   fitAddon.fit();

@@ -11,5 +11,6 @@
     "moduleResolution": "nodenext",
     "esModuleInterop": true,
     "skipLibCheck": true
-  }
+  },
+  "include": ["src/**/*.ts", "src/**/*.cts"]
 }

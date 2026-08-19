@@ -1,6 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, type IpcMainEvent } from 'electron';
 import { spawn } from 'node:child_process';
-import { chmod, readFile, unlink } from 'node:fs/promises';
+import { chmod, readFile, unlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUTPUT_LIMIT = 64 * 1024;
 const MAX_RPC_LINE = 1024 * 1024;
 const AGENT_TASK_LIMIT = 8 * 1024;
+const API_KEY_ENV = 'DEEPSEEK_API_KEY';
+const API_KEY_LIMIT = 4096;
+const SETTINGS_FILE = 'termore-settings.json';
 const sessions = new Map<string, Session>();
 let mainWindow: BrowserWindow | undefined;
 let activeSessionId: string | undefined;
@@ -20,6 +23,7 @@ let bridgeSocketPath: string | undefined;
 let agentProcess: ReturnType<typeof spawn> | undefined;
 let nextAgentRunId = 1;
 let nextAgentActivityId = 1;
+let storedApiKey: string | undefined;
 
 type Session = {
   id: string;
@@ -47,6 +51,67 @@ function safeEnvironment(): Record<string, string> {
   return Object.fromEntries(
     Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
+}
+
+function settingsPath(): string {
+  return path.join(app.getPath('userData'), SETTINGS_FILE);
+}
+
+async function loadStoredApiKey(): Promise<void> {
+  storedApiKey = undefined;
+  if (!safeStorage.isEncryptionAvailable()) return;
+
+  try {
+    const raw = JSON.parse(await readFile(settingsPath(), 'utf8')) as { deepseekApiKey?: unknown };
+    if (typeof raw.deepseekApiKey !== 'string') return;
+    const value = safeStorage.decryptString(Buffer.from(raw.deepseekApiKey, 'base64')).trim();
+    if (value) storedApiKey = value;
+  } catch {
+    storedApiKey = undefined;
+  }
+}
+
+function apiKeyStatus(): {
+  configured: boolean;
+  source: 'environment' | 'secure-storage' | 'none';
+  stored: boolean;
+  storage_available: boolean;
+} {
+  const environmentConfigured = Boolean(env[API_KEY_ENV]?.trim());
+  const stored = Boolean(storedApiKey);
+  return {
+    configured: environmentConfigured || stored,
+    source: environmentConfigured ? 'environment' : stored ? 'secure-storage' : 'none',
+    stored,
+    storage_available: safeStorage.isEncryptionAvailable(),
+  };
+}
+
+function agentEnvironment(): Record<string, string> {
+  const environment = safeEnvironment();
+  if (!environment[API_KEY_ENV]?.trim() && storedApiKey) environment[API_KEY_ENV] = storedApiKey;
+  return environment;
+}
+
+async function saveApiKey(value: string): Promise<void> {
+  const apiKey = value.trim();
+  if (!apiKey || apiKey.length > API_KEY_LIMIT) {
+    throw new Error(`api_key must be a non-empty string of at most ${API_KEY_LIMIT} characters`);
+  }
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure credential storage is unavailable');
+
+  const encrypted = safeStorage.encryptString(apiKey).toString('base64');
+  const file = settingsPath();
+  await writeFile(file, `${JSON.stringify({ deepseekApiKey: encrypted })}\n`, { mode: 0o600 });
+  await chmod(file, 0o600);
+  storedApiKey = apiKey;
+}
+
+async function clearApiKey(): Promise<void> {
+  await unlink(settingsPath()).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  storedApiKey = undefined;
 }
 
 function validSize(value: unknown): value is number {
@@ -308,7 +373,7 @@ function startAgentTask(task: string): { run_id: number } {
     : ['dlx', '@deepseek-ai/dsh', '--profile', profile, task];
   const child = spawn(command, args, {
     cwd: app.getAppPath(),
-    env: safeEnvironment(),
+    env: agentEnvironment(),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   agentProcess = child;
@@ -520,6 +585,19 @@ ipcMain.handle('ssh:list', async () => {
   }
 });
 
+ipcMain.handle('api-key:status', () => apiKeyStatus());
+
+ipcMain.handle('api-key:set', async (_event, value: unknown) => {
+  if (typeof value !== 'string') throw new Error('api_key must be a string');
+  await saveApiKey(value);
+  return apiKeyStatus();
+});
+
+ipcMain.handle('api-key:clear', async () => {
+  await clearApiKey();
+  return apiKeyStatus();
+});
+
 ipcMain.on('terminal:write', (event, data: unknown) => {
   const session = sessionFor(event);
   if (session && typeof data === 'string' && data.length <= 65536) session.pty.write(data);
@@ -549,6 +627,7 @@ ipcMain.handle('agent:run', (_event, rawTask: unknown) => {
 ipcMain.on('agent:stop', stopAgentTask);
 
 app.whenReady().then(async () => {
+  await loadStoredApiKey();
   await startBridge();
   createInitialWindow();
 });
