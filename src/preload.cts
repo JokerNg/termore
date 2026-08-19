@@ -24,6 +24,14 @@ type ApiKeyStatus = {
   stored: boolean;
   storage_available: boolean;
 };
+type SshHostConfig = {
+  alias: string;
+  hostname: string;
+  user: string;
+  port: number | null;
+  identityFile: string;
+  remoteCommand: string;
+};
 
 function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, value: T) => callback(value);
@@ -41,6 +49,8 @@ contextBridge.exposeInMainWorld('termore', {
   runAgent: (task: string): Promise<{ run_id: number }> => ipcRenderer.invoke('agent:run', task),
   stopAgent: () => ipcRenderer.send('agent:stop'),
   listSshHosts: (): Promise<string[]> => ipcRenderer.invoke('ssh:list'),
+  listSshConfigs: (): Promise<SshHostConfig[]> => ipcRenderer.invoke('ssh:config:list'),
+  saveSshConfig: (value: SshHostConfig): Promise<SshHostConfig[]> => ipcRenderer.invoke('ssh:config:save', value),
   apiKeyStatus: (): Promise<ApiKeyStatus> => ipcRenderer.invoke('api-key:status'),
   setApiKey: (value: string): Promise<ApiKeyStatus> => ipcRenderer.invoke('api-key:set', value),
   clearApiKey: (): Promise<ApiKeyStatus> => ipcRenderer.invoke('api-key:clear'),

@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, type IpcMainEvent } from 'electron';
 import { spawn } from 'node:child_process';
-import { chmod, readFile, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -31,6 +31,22 @@ type Session = {
   pty: pty.IPty;
   host?: string;
   output: string;
+};
+
+type SshHostConfig = {
+  alias: string;
+  hostname: string;
+  user: string;
+  port: number | null;
+  identityFile: string;
+  remoteCommand: string;
+};
+
+type SshConfigBlock = {
+  start: number;
+  end: number;
+  hosts: string[];
+  lines: string[];
 };
 
 type RpcId = string | number | null;
@@ -293,19 +309,179 @@ function openSshWindow(host: string): void {
 }
 
 function parseSshHosts(config: string): string[] {
-  const hosts = new Set<string>();
+  return sshHostConfigs(config).map((entry) => entry.alias);
+}
 
-  for (const rawLine of config.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*/, '').trim();
-    const match = /^Host\s+(.+)$/i.exec(line);
+function cleanSshLine(line: string): string {
+  return line.replace(/\s+#.*$/, '').trim();
+}
+
+function unquoteSshValue(value: string): string {
+  if (value.startsWith('"') && value.endsWith('"')) {
+    return value.slice(1, -1).replace(/\\([\\"])/g, '$1');
+  }
+  return value;
+}
+
+function sshConfigBlocks(config: string): { lines: string[]; blocks: SshConfigBlock[] } {
+  const lines = config.split(/\r?\n/);
+  const blocks: SshConfigBlock[] = [];
+  let start = -1;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = /^Host\s+(.+)$/i.exec(cleanSshLine(lines[index]));
     if (!match) continue;
 
-    for (const host of match[1].split(/\s+/)) {
-      if (host && !/[*!?]/.test(host)) hosts.add(host);
+    if (start >= 0) {
+      const blockLines = lines.slice(start, index);
+      blocks.push({
+        start,
+        end: index,
+        hosts: cleanSshLine(lines[start]).replace(/^Host\s+/i, '').split(/\s+/).filter(Boolean),
+        lines: blockLines,
+      });
     }
+    start = index;
   }
 
-  return [...hosts].sort((left, right) => left.localeCompare(right));
+  if (start >= 0) {
+    blocks.push({
+      start,
+      end: lines.length,
+      hosts: cleanSshLine(lines[start]).replace(/^Host\s+/i, '').split(/\s+/).filter(Boolean),
+      lines: lines.slice(start),
+    });
+  }
+
+  return { lines, blocks };
+}
+
+function sshDirective(lines: string[], name: string): string | undefined {
+  const pattern = new RegExp(`^${name}\\s+(.+)$`, 'i');
+  for (const rawLine of lines) {
+    const line = name.toLowerCase() === 'remotecommand' ? rawLine.trim() : cleanSshLine(rawLine);
+    const match = pattern.exec(line);
+    if (match) return unquoteSshValue(match[1].trim());
+  }
+  return undefined;
+}
+
+function sshHostConfigs(config: string): SshHostConfig[] {
+  const { blocks } = sshConfigBlocks(config);
+  const entries: SshHostConfig[] = [];
+
+  for (const block of blocks) {
+    const aliases = block.hosts.filter((host) => host && !/[*!?]/.test(host));
+    const hostname = sshDirective(block.lines.slice(1), 'HostName') ?? '';
+    const user = sshDirective(block.lines.slice(1), 'User') ?? '';
+    const rawPort = sshDirective(block.lines.slice(1), 'Port');
+    const parsedPort = rawPort ? Number(rawPort) : NaN;
+    const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : null;
+    const identityFile = sshDirective(block.lines.slice(1), 'IdentityFile') ?? '';
+    const remoteCommand = sshDirective(block.lines.slice(1), 'RemoteCommand') ?? '';
+
+    for (const alias of aliases) entries.push({ alias, hostname, user, port, identityFile, remoteCommand });
+  }
+
+  return entries.sort((left, right) => left.alias.localeCompare(right.alias));
+}
+
+function normalizedSshValue(value: unknown, field: string, maxLength: number, required: boolean): string {
+  if (typeof value !== 'string') throw new Error(`${field} must be a string`);
+  const normalized = value.trim();
+  if (required && !normalized) throw new Error(`${field} is required`);
+  if (normalized.length > maxLength || /[\r\n]/.test(normalized)) throw new Error(`${field} is invalid`);
+  return normalized;
+}
+
+function normalizeSshHostConfig(value: unknown): SshHostConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('SSH config must be an object');
+  const raw = value as Record<string, unknown>;
+  const alias = normalizedSshValue(raw.alias, 'alias', 255, true);
+  if (!validSshHost(alias)) throw new Error('alias contains unsupported characters');
+
+  const hostname = normalizedSshValue(raw.hostname, 'hostname', 255, true);
+  if (/\s|#/.test(hostname)) throw new Error('hostname contains unsupported characters');
+  const user = normalizedSshValue(raw.user ?? '', 'user', 128, false);
+  if (/\s|#/.test(user)) throw new Error('user contains unsupported characters');
+  const identityFile = normalizedSshValue(raw.identityFile ?? '', 'identityFile', 1024, false);
+  const remoteCommand = normalizedSshValue(raw.remoteCommand ?? '', 'remoteCommand', 4096, false);
+
+  let port: number | null = null;
+  if (raw.port !== null && raw.port !== undefined && raw.port !== '') {
+    const parsedPort = typeof raw.port === 'number' ? raw.port : Number(raw.port);
+    if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) throw new Error('port must be between 1 and 65535');
+    port = parsedPort;
+  }
+
+  return { alias, hostname, user, port, identityFile, remoteCommand };
+}
+
+function renderSshValue(value: string): string {
+  return /^[^\s#"]+$/.test(value) ? value : `"${value.replace(/([\\"])/g, '\\$1')}"`;
+}
+
+function renderSshBlock(entry: SshHostConfig, header = `Host ${entry.alias}`): string[] {
+  return [
+    header,
+    `  HostName ${renderSshValue(entry.hostname)}`,
+    ...(entry.user ? [`  User ${renderSshValue(entry.user)}`] : []),
+    ...(entry.port ? [`  Port ${entry.port}`] : []),
+    ...(entry.identityFile ? [`  IdentityFile ${renderSshValue(entry.identityFile)}`] : []),
+    ...(entry.remoteCommand ? [`  RemoteCommand ${entry.remoteCommand}`] : []),
+  ];
+}
+
+function rewriteSshBlock(lines: string[], entry: SshHostConfig, header: string): string[] {
+  const preserved = lines.slice(1).filter((line) => !/^\s*(HostName|User|Port|IdentityFile|RemoteCommand)\s+/i.test(cleanSshLine(line)));
+  return [...renderSshBlock(entry, header), ...preserved];
+}
+
+function updateSshConfig(config: string, entry: SshHostConfig): string {
+  const { lines, blocks } = sshConfigBlocks(config);
+  const block = blocks.find((candidate) => candidate.hosts.includes(entry.alias));
+  if (!block) {
+    const prefix = config.length === 0 || config.endsWith('\n') ? config : `${config}\n`;
+    return `${prefix}${renderSshBlock(entry).join('\n')}\n`;
+  }
+
+  const remainingHosts = block.hosts.filter((host) => host !== entry.alias);
+  const replacement = remainingHosts.length === 0
+    ? rewriteSshBlock(block.lines, entry, block.lines[0])
+    : [
+        ...rewriteSshBlock(block.lines, entry, `Host ${entry.alias}`),
+        '',
+        `${block.lines[0].replace(/^\s*Host\s+.+$/i, `Host ${remainingHosts.join(' ')}`)}`,
+        ...block.lines.slice(1),
+      ];
+  lines.splice(block.start, block.end - block.start, ...replacement);
+  return lines.join('\n');
+}
+
+async function sshConfigText(): Promise<string> {
+  try {
+    return await readFile(path.join(homedir(), '.ssh', 'config'), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
+async function writeSshConfig(config: string): Promise<void> {
+  const directory = path.join(homedir(), '.ssh');
+  const file = path.join(directory, 'config');
+  const temporary = `${file}.termore-${process.pid}-${Date.now()}`;
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  try {
+    await writeFile(temporary, config, { mode: 0o600 });
+    await chmod(temporary, 0o600);
+    await rename(temporary, file);
+    await chmod(file, 0o600);
+  } finally {
+    await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
 }
 
 function createInitialWindow(): void {
@@ -577,12 +753,16 @@ async function startBridge(): Promise<void> {
 }
 
 ipcMain.handle('ssh:list', async () => {
-  try {
-    return parseSshHosts(await readFile(path.join(homedir(), '.ssh', 'config'), 'utf8'));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw error;
-  }
+  return parseSshHosts(await sshConfigText());
+});
+
+ipcMain.handle('ssh:config:list', async () => sshHostConfigs(await sshConfigText()));
+
+ipcMain.handle('ssh:config:save', async (_event, value: unknown) => {
+  const entry = normalizeSshHostConfig(value);
+  const updated = updateSshConfig(await sshConfigText(), entry);
+  await writeSshConfig(updated);
+  return sshHostConfigs(updated);
 });
 
 ipcMain.handle('api-key:status', () => apiKeyStatus());

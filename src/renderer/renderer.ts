@@ -23,6 +23,15 @@ type ApiKeyStatus = {
   stored: boolean;
   storage_available: boolean;
 };
+type SshHostConfig = {
+  alias: string;
+  hostname: string;
+  user: string;
+  port: number | null;
+  identityFile: string;
+  remoteCommand: string;
+};
+type SettingsTab = 'api' | 'ssh' | 'ui';
 
 declare global {
   interface Window {
@@ -36,6 +45,8 @@ declare global {
       runAgent(task: string): Promise<{ run_id: number }>;
       stopAgent(): void;
       listSshHosts(): Promise<string[]>;
+      listSshConfigs(): Promise<SshHostConfig[]>;
+      saveSshConfig(value: SshHostConfig): Promise<SshHostConfig[]>;
       apiKeyStatus(): Promise<ApiKeyStatus>;
       setApiKey(value: string): Promise<ApiKeyStatus>;
       clearApiKey(): Promise<ApiKeyStatus>;
@@ -58,8 +69,30 @@ const settingsClose = document.querySelector<HTMLButtonElement>('#settings-close
 const apiKeyForm = document.querySelector<HTMLFormElement>('#api-key-form');
 const apiKeyInput = document.querySelector<HTMLInputElement>('#api-key');
 const apiKeyStatus = document.querySelector<HTMLDivElement>('#api-key-status');
+const apiKeyBadge = document.querySelector<HTMLSpanElement>('#api-key-badge');
 const apiKeySave = document.querySelector<HTMLButtonElement>('#api-key-save');
 const apiKeyClear = document.querySelector<HTMLButtonElement>('#api-key-clear');
+const sshConfigForm = document.querySelector<HTMLFormElement>('#ssh-config-form');
+const sshConfigSelect = document.querySelector<HTMLSelectElement>('#ssh-config-select');
+const sshAlias = document.querySelector<HTMLInputElement>('#ssh-alias');
+const sshHostname = document.querySelector<HTMLInputElement>('#ssh-hostname');
+const sshUser = document.querySelector<HTMLInputElement>('#ssh-user');
+const sshPort = document.querySelector<HTMLInputElement>('#ssh-port');
+const sshIdentityFile = document.querySelector<HTMLInputElement>('#ssh-identity-file');
+const sshRemoteCommand = document.querySelector<HTMLInputElement>('#ssh-remote-command');
+const sshNew = document.querySelector<HTMLButtonElement>('#ssh-new');
+const sshConfigSave = document.querySelector<HTMLButtonElement>('#ssh-config-save');
+const sshConfigStatus = document.querySelector<HTMLDivElement>('#ssh-config-status');
+const uiConfigForm = document.querySelector<HTMLFormElement>('#ui-config-form');
+const uiFontSize = document.querySelector<HTMLInputElement>('#ui-font-size');
+const uiAgentWidth = document.querySelector<HTMLInputElement>('#ui-agent-width');
+const uiConfigStatus = document.querySelector<HTMLDivElement>('#ui-config-status');
+const settingsTabButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-settings-tab]')];
+const settingsPanels = {
+  api: document.querySelector<HTMLElement>('#settings-panel-api'),
+  ssh: document.querySelector<HTMLElement>('#settings-panel-ssh'),
+  ui: document.querySelector<HTMLElement>('#settings-panel-ui'),
+};
 const agentPanel = document.querySelector<HTMLElement>('#agent-panel');
 const agentResizer = document.querySelector<HTMLDivElement>('#agent-resizer');
 const agentStatus = document.querySelector<HTMLElement>('#agent-status');
@@ -72,8 +105,14 @@ const agentStop = document.querySelector<HTMLButtonElement>('#agent-stop');
 const agentClear = document.querySelector<HTMLButtonElement>('#agent-clear');
 if (!container || !agentPanel || !agentResizer) throw new Error('Renderer layout elements not found');
 if (!localButton || !sshRefreshButton || !hostList || !message || !settingsButton) throw new Error('Sidebar elements not found');
-if (!settingsDialog || !settingsClose || !apiKeyForm || !apiKeyInput || !apiKeyStatus || !apiKeySave || !apiKeyClear) {
+if (!settingsDialog || !settingsClose || !apiKeyForm || !apiKeyInput || !apiKeyStatus || !apiKeyBadge || !apiKeySave || !apiKeyClear) {
   throw new Error('Settings elements not found');
+}
+if (!sshConfigForm || !sshConfigSelect || !sshAlias || !sshHostname || !sshUser || !sshPort || !sshIdentityFile || !sshRemoteCommand || !sshNew || !sshConfigSave || !sshConfigStatus) {
+  throw new Error('SSH settings elements not found');
+}
+if (!uiConfigForm || !uiFontSize || !uiAgentWidth || !uiConfigStatus || settingsTabButtons.length === 0 || !settingsPanels.api || !settingsPanels.ssh || !settingsPanels.ui) {
+  throw new Error('UI settings elements not found');
 }
 if (!agentStatus || !agentFeed || !agentEmpty || !agentForm || !agentInput || !agentSubmit || !agentStop || !agentClear) {
   throw new Error('Agent elements not found');
@@ -96,8 +135,25 @@ const settingsCloseElement = settingsClose;
 const apiKeyFormElement = apiKeyForm;
 const apiKeyInputElement = apiKeyInput;
 const apiKeyStatusElement = apiKeyStatus;
+const apiKeyBadgeElement = apiKeyBadge;
 const apiKeySaveElement = apiKeySave;
 const apiKeyClearElement = apiKeyClear;
+const sshConfigFormElement = sshConfigForm;
+const sshConfigSelectElement = sshConfigSelect;
+const sshAliasElement = sshAlias;
+const sshHostnameElement = sshHostname;
+const sshUserElement = sshUser;
+const sshPortElement = sshPort;
+const sshIdentityFileElement = sshIdentityFile;
+const sshRemoteCommandElement = sshRemoteCommand;
+const sshNewElement = sshNew;
+const sshConfigSaveElement = sshConfigSave;
+const sshConfigStatusElement = sshConfigStatus;
+const uiConfigFormElement = uiConfigForm;
+const uiFontSizeElement = uiFontSize;
+const uiAgentWidthElement = uiAgentWidth;
+const uiConfigStatusElement = uiConfigStatus;
+const settingsPanelElements = settingsPanels as Record<SettingsTab, HTMLElement>;
 
 const MIN_AGENT_WIDTH = 240;
 const MAX_AGENT_WIDTH = 520;
@@ -108,6 +164,24 @@ function setAgentWidth(value: number): void {
   agentPanelElement.style.flexBasis = `${width}px`;
   agentResizerElement.setAttribute('aria-valuenow', String(width));
 }
+
+function setSettingsTab(tab: SettingsTab): void {
+  settingsTabButtons.forEach((button) => {
+    const selected = button.dataset.settingsTab === tab;
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  });
+  (Object.keys(settingsPanelElements) as SettingsTab[]).forEach((name) => {
+    settingsPanelElements[name].hidden = name !== tab;
+  });
+}
+
+settingsTabButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    const tab = button.dataset.settingsTab;
+    if (tab === 'api' || tab === 'ssh' || tab === 'ui') setSettingsTab(tab);
+  });
+});
 
 let resizing = false;
 let resizeStartX = 0;
@@ -238,14 +312,16 @@ window.termore.onAgentActivity(updateAgentActivity);
 
 function updateApiKeyStatus(status: ApiKeyStatus, notice?: string): void {
   apiKeyStatusElement.dataset.state = status.configured ? 'configured' : 'missing';
+  apiKeyBadgeElement.dataset.state = status.configured ? 'configured' : 'missing';
+  apiKeyBadgeElement.textContent = status.configured ? 'Configured' : 'Not set';
   apiKeyStatusElement.textContent = notice ?? (
     status.source === 'environment'
-      ? 'Configured by DEEPSEEK_API_KEY in the launch environment.'
+      ? 'Configured — DEEPSEEK_API_KEY is set in the launch environment.'
       : status.source === 'secure-storage'
-        ? 'Configured in encrypted local storage.'
+        ? 'Configured — key is already filled in encrypted local storage.'
         : status.storage_available
-          ? 'Not configured.'
-          : 'Not configured. Secure storage is unavailable on this system.'
+          ? 'Not set.'
+          : 'Not set. Secure storage is unavailable on this system.'
   );
   apiKeyClearElement.disabled = !status.stored;
   apiKeyInputElement.placeholder = status.stored ? 'Enter a new key to replace the saved key' : 'DeepSeek API key';
@@ -259,10 +335,78 @@ async function refreshApiKeyStatus(notice?: string): Promise<void> {
   }
 }
 
-settingsButton.addEventListener('click', () => {
-  settingsDialogElement.showModal();
+let sshConfigs: SshHostConfig[] = [];
+
+function clearSshConfigForm(): void {
+  sshConfigSelectElement.value = '';
+  sshAliasElement.value = '';
+  sshHostnameElement.value = '';
+  sshUserElement.value = '';
+  sshPortElement.value = '';
+  sshIdentityFileElement.value = '';
+  sshRemoteCommandElement.value = '';
+}
+
+function fillSshConfigForm(config: SshHostConfig): void {
+  sshConfigSelectElement.value = config.alias;
+  sshAliasElement.value = config.alias;
+  sshHostnameElement.value = config.hostname;
+  sshUserElement.value = config.user;
+  sshPortElement.value = config.port === null ? '' : String(config.port);
+  sshIdentityFileElement.value = config.identityFile;
+  sshRemoteCommandElement.value = config.remoteCommand;
+}
+
+function renderSshConfigOptions(selectedAlias = ''): void {
+  sshConfigSelectElement.replaceChildren();
+  const newOption = document.createElement('option');
+  newOption.value = '';
+  newOption.textContent = 'New SSH host';
+  sshConfigSelectElement.append(newOption);
+  for (const config of sshConfigs) {
+    const option = document.createElement('option');
+    option.value = config.alias;
+    option.textContent = config.alias;
+    sshConfigSelectElement.append(option);
+  }
+  sshConfigSelectElement.value = selectedAlias;
+}
+
+async function refreshSshConfigs(): Promise<void> {
+  const selectedAlias = sshConfigSelectElement.value;
+  try {
+    sshConfigs = await window.termore.listSshConfigs();
+    renderSshConfigOptions(selectedAlias);
+    const selected = sshConfigs.find((config) => config.alias === selectedAlias);
+    if (selected) fillSshConfigForm(selected);
+    else clearSshConfigForm();
+    sshConfigStatusElement.textContent = 'Changes are written to ~/.ssh/config.';
+  } catch {
+    sshConfigStatusElement.textContent = 'Could not read ~/.ssh/config.';
+  }
+}
+
+function syncUiConfigForm(): void {
+  uiFontSizeElement.value = String(Math.round(terminal.options.fontSize ?? 14));
+  uiAgentWidthElement.value = String(Math.round(agentPanelElement.getBoundingClientRect().width));
+}
+
+function openSettings(): void {
+  if (!settingsDialogElement.open) settingsDialogElement.showModal();
+  setSettingsTab('api');
+  apiKeyInputElement.value = '';
+  syncUiConfigForm();
   void refreshApiKeyStatus();
-});
+  void refreshSshConfigs();
+}
+
+settingsButton.addEventListener('click', openSettings);
+window.addEventListener('keydown', (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+    event.preventDefault();
+    openSettings();
+  }
+}, true);
 settingsCloseElement.addEventListener('click', () => settingsDialogElement.close());
 apiKeyFormElement.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -295,6 +439,53 @@ apiKeyClearElement.addEventListener('click', async () => {
   } catch (error) {
     void refreshApiKeyStatus(error instanceof Error ? error.message : 'Could not remove API key.');
   }
+});
+
+sshConfigSelectElement.addEventListener('change', () => {
+  const selected = sshConfigs.find((config) => config.alias === sshConfigSelectElement.value);
+  if (selected) fillSshConfigForm(selected);
+  else clearSshConfigForm();
+});
+sshNewElement.addEventListener('click', clearSshConfigForm);
+sshConfigFormElement.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  sshConfigSaveElement.disabled = true;
+  sshNewElement.disabled = true;
+  try {
+    sshConfigs = await window.termore.saveSshConfig({
+      alias: sshAliasElement.value,
+      hostname: sshHostnameElement.value,
+      user: sshUserElement.value,
+      port: sshPortElement.value.trim() ? Number(sshPortElement.value) : null,
+      identityFile: sshIdentityFileElement.value,
+      remoteCommand: sshRemoteCommandElement.value,
+    });
+    renderSshConfigOptions(sshAliasElement.value.trim());
+    const saved = sshConfigs.find((config) => config.alias === sshAliasElement.value.trim());
+    if (saved) fillSshConfigForm(saved);
+    sshConfigStatusElement.textContent = 'SSH config saved to ~/.ssh/config.';
+    await loadSshHosts();
+  } catch (error) {
+    sshConfigStatusElement.textContent = error instanceof Error ? error.message : 'Could not save ~/.ssh/config.';
+  } finally {
+    sshConfigSaveElement.disabled = false;
+    sshNewElement.disabled = false;
+  }
+});
+
+uiConfigFormElement.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const fontSize = Number(uiFontSizeElement.value);
+  const agentWidth = Number(uiAgentWidthElement.value);
+  if (!Number.isInteger(fontSize) || fontSize < 10 || fontSize > 24 || !Number.isInteger(agentWidth) || agentWidth < MIN_AGENT_WIDTH || agentWidth > MAX_AGENT_WIDTH) {
+    uiConfigStatusElement.textContent = 'Font size must be 10-24 and Agent width must be 240-520.';
+    return;
+  }
+
+  terminal.options.fontSize = fontSize;
+  setAgentWidth(agentWidth);
+  resize();
+  uiConfigStatusElement.textContent = 'UI configuration applied for this session.';
 });
 
 const terminal = new Terminal({

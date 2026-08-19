@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "description": "Connect DeepSeek Harness to terminal sessions owned by Termore.",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JokerNg/termore.git",
+    "directory": "packages/dsh-termore"
+  },
+  "homepage": "https://github.com/JokerNg/termore/tree/main/packages/dsh-termore",
   "exports": {
     ".": "./dist/dsh-plugin.js",
     "./package.json": "./package.json"
@@ -13,7 +19,6 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepack": "pnpm build",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "keywords": [
@@ -22,6 +27,9 @@
     "terminal"
   ],
   "license": "ISC",
+  "publishConfig": {
+    "access": "public"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

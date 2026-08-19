@@ -98,7 +98,7 @@
       }
 
       #settings-dialog {
-        width: min(420px, calc(100vw - 40px));
+        width: min(560px, calc(100vw - 40px));
         padding: 0;
         color: #c9d1d9;
         background: #191b22;
@@ -116,7 +116,7 @@
         display: flex;
         flex-direction: column;
         gap: 12px;
-        padding: 18px;
+        padding: 16px 18px 18px;
       }
 
       .settings-header {
@@ -124,7 +124,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding-bottom: 4px;
+        padding: 18px 18px 8px;
       }
 
       .settings-header h2 {
@@ -148,12 +148,51 @@
         background: #2b313c;
       }
 
+      .settings-tabs {
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        padding: 0 18px;
+        border-bottom: 1px solid #2d313a;
+      }
+
+      .settings-tab {
+        flex: 0 0 auto;
+        padding: 8px 10px;
+        color: #8b949e;
+        background: transparent;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      .settings-tab:hover,
+      .settings-tab[aria-selected='true'] {
+        color: #f0f6fc;
+      }
+
+      .settings-tab[aria-selected='true'] {
+        border-bottom-color: #58a6ff;
+      }
+
+      .settings-panel[hidden] {
+        display: none;
+      }
+
       .settings-label {
         display: flex;
         flex-direction: column;
         gap: 6px;
         color: #c9d1d9;
         font-weight: 600;
+      }
+
+      .settings-label-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
       }
 
       .settings-input {
@@ -170,6 +209,36 @@
       .settings-input:focus {
         border-color: #58a6ff;
         outline: 0;
+      }
+
+      .settings-select {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 9px 10px;
+        color: #f0f6fc;
+        background: #111318;
+        border: 1px solid #303640;
+        border-radius: 6px;
+        font: inherit;
+      }
+
+      .settings-select:focus {
+        border-color: #58a6ff;
+        outline: 0;
+      }
+
+      .settings-badge {
+        padding: 3px 6px;
+        color: #8b949e;
+        background: #303640;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 500;
+      }
+
+      .settings-badge[data-state='configured'] {
+        color: #7ee787;
+        background: #1d3b29;
       }
 
       .settings-note,
@@ -207,6 +276,29 @@
       .settings-button:disabled {
         cursor: default;
         opacity: 0.6;
+      }
+
+      .ssh-settings-form {
+        border-top: 0;
+      }
+
+      .settings-section-title {
+        margin: 0;
+        color: #f0f6fc;
+        font-size: 14px;
+      }
+
+      .settings-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 110px;
+        gap: 10px;
+      }
+
+      .ssh-config-status {
+        margin: 0;
+        color: #8b949e;
+        font-size: 11px;
+        line-height: 1.45;
       }
 
       #terminal {
@@ -470,7 +562,7 @@
       <aside id="sidebar">
         <div class="sidebar-header">
           <h1>SSH Hosts</h1>
-          <button id="settings" class="sidebar-action" type="button">Settings</button>
+          <button id="settings" class="sidebar-action" type="button" aria-keyshortcuts="Meta+,">Settings <span class="shortcut-hint">⌘,</span></button>
         </div>
         <p class="sidebar-source">Hosts from ~/.ssh/config</p>
         <button id="local" type="button" class="active">Local</button>
@@ -523,22 +615,92 @@
       </aside>
     </div>
     <dialog id="settings-dialog" aria-labelledby="settings-title">
-      <form id="api-key-form" class="settings-form">
-        <div class="settings-header">
-          <h2 id="settings-title">Settings</h2>
-          <button id="settings-close" class="settings-close" type="button" aria-label="Close settings">Close</button>
-        </div>
-        <label class="settings-label" for="api-key">
-          DeepSeek API key
-          <input id="api-key" class="settings-input" type="password" autocomplete="off" spellcheck="false" />
-        </label>
-        <p id="api-key-status" class="api-key-status" data-state="missing">Checking API key status...</p>
-        <p class="settings-note">The key is encrypted by the operating system and is only passed to the DSH Agent process when it runs.</p>
-        <div class="settings-actions">
-          <button id="api-key-clear" class="settings-button secondary" type="button" disabled>Clear saved key</button>
-          <button id="api-key-save" class="settings-button" type="submit">Save key</button>
-        </div>
-      </form>
+      <div class="settings-header">
+        <h2 id="settings-title">Settings</h2>
+        <button id="settings-close" class="settings-close" type="button" aria-label="Close settings">Close</button>
+      </div>
+      <div class="settings-tabs" role="tablist" aria-label="Settings modules">
+        <button id="settings-tab-api" class="settings-tab" type="button" role="tab" aria-selected="true" aria-controls="settings-panel-api" data-settings-tab="api">API key</button>
+        <button id="settings-tab-ssh" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-ssh" data-settings-tab="ssh">SSH</button>
+        <button id="settings-tab-ui" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-ui" data-settings-tab="ui">UI configuration</button>
+      </div>
+      <section id="settings-panel-api" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-api">
+        <form id="api-key-form" class="settings-form">
+          <h3 class="settings-section-title">DeepSeek API key</h3>
+          <label class="settings-label" for="api-key">
+            <span class="settings-label-heading">
+              <span>API key</span>
+              <span id="api-key-badge" class="settings-badge" data-state="missing">Not set</span>
+            </span>
+            <input id="api-key" class="settings-input" type="password" autocomplete="new-password" spellcheck="false" />
+          </label>
+          <p id="api-key-status" class="api-key-status" data-state="missing">Checking API key status...</p>
+          <p class="settings-note">The key is encrypted by the operating system and is only passed to the DSH Agent process when it runs.</p>
+          <div class="settings-actions">
+            <button id="api-key-clear" class="settings-button secondary" type="button" disabled>Clear saved key</button>
+            <button id="api-key-save" class="settings-button" type="submit">Save key</button>
+          </div>
+        </form>
+      </section>
+      <section id="settings-panel-ssh" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-ssh" hidden>
+        <form id="ssh-config-form" class="settings-form ssh-settings-form">
+          <h3 class="settings-section-title">SSH configuration</h3>
+          <label class="settings-label" for="ssh-config-select">
+            Existing host
+            <select id="ssh-config-select" class="settings-select">
+              <option value="">New SSH host</option>
+            </select>
+          </label>
+          <label class="settings-label" for="ssh-alias">
+            Host alias
+            <input id="ssh-alias" class="settings-input" required maxlength="255" placeholder="my-server" />
+          </label>
+          <label class="settings-label" for="ssh-hostname">
+            HostName
+            <input id="ssh-hostname" class="settings-input" required maxlength="255" placeholder="example.com" />
+          </label>
+          <div class="settings-grid">
+            <label class="settings-label" for="ssh-user">
+              User
+              <input id="ssh-user" class="settings-input" maxlength="128" placeholder="ubuntu" />
+            </label>
+            <label class="settings-label" for="ssh-port">
+              Port
+              <input id="ssh-port" class="settings-input" type="number" min="1" max="65535" placeholder="22" />
+            </label>
+          </div>
+          <label class="settings-label" for="ssh-identity-file">
+            IdentityFile
+            <input id="ssh-identity-file" class="settings-input" maxlength="1024" placeholder="~/.ssh/id_ed25519" />
+          </label>
+          <label class="settings-label" for="ssh-remote-command">
+            RemoteCommand
+            <input id="ssh-remote-command" class="settings-input" maxlength="4096" placeholder="bash -l" />
+          </label>
+          <p id="ssh-config-status" class="ssh-config-status">Changes are written to ~/.ssh/config.</p>
+          <div class="settings-actions">
+            <button id="ssh-new" class="settings-button secondary" type="button">New</button>
+            <button id="ssh-config-save" class="settings-button" type="submit">Save SSH config</button>
+          </div>
+        </form>
+      </section>
+      <section id="settings-panel-ui" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-ui" hidden>
+        <form id="ui-config-form" class="settings-form">
+          <h3 class="settings-section-title">UI configuration</h3>
+          <label class="settings-label" for="ui-font-size">
+            Terminal font size
+            <input id="ui-font-size" class="settings-input" type="number" min="10" max="24" value="14" />
+          </label>
+          <label class="settings-label" for="ui-agent-width">
+            Agent panel width
+            <input id="ui-agent-width" class="settings-input" type="number" min="240" max="520" value="300" />
+          </label>
+          <p id="ui-config-status" class="ssh-config-status">Changes apply immediately for this session.</p>
+          <div class="settings-actions">
+            <button class="settings-button" type="submit">Apply UI config</button>
+          </div>
+        </form>
+      </section>
     </dialog>
     <script type="module" src="../../dist/renderer/renderer.js"></script>
   </body>

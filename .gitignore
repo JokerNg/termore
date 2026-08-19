@@ -3,6 +3,8 @@
 node_modules/
 .pnpm-store/
 dist/
+!packages/dsh-termore/dist/
+!packages/dsh-termore/dist/**
 .DS_Store
 .env
 .env.*
